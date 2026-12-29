@@ -295,7 +295,7 @@ export const HomeScreen: React.FC<{
   return (
     <div className="min-h-full bg-[#FDF2F8] dark:bg-slate-950">
       {/* Header */}
-      <header className={`${SKP_HEADER_GRADIENT} sticky top-0 z-20 px-3.5 py-2.5 text-white shadow-sm`}>
+      <header className={`${SKP_HEADER_GRADIENT} sticky top-0 z-20 h-[45px] px-3.5 py-2.5 text-white shadow-sm`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <img src={b.appLogoUrl || SKP_ICON} alt={b.appName} className="h-7 w-7 rounded-lg object-cover shrink-0 shadow-xs" />
@@ -407,7 +407,7 @@ export const HomeScreen: React.FC<{
 
         {/* Promo Banner — keeps existing Pink-Purple Premium design & reflects Admin banner */}
         {settings.home.showPromoCard && (
-          <div className={`${SKP_HEADER_GRADIENT} relative flex items-center justify-between overflow-hidden rounded-2xl px-4 py-3 text-white shadow-sm`}>
+          <div className={`${SKP_HEADER_GRADIENT} relative flex h-[80px] items-center justify-between overflow-hidden rounded-2xl px-4 py-3 text-white shadow-sm`}>
             <div className="z-10 flex items-center gap-2.5">
               <span className="font-display text-xl font-extrabold tracking-tight">{b.appName}</span>
               <button
