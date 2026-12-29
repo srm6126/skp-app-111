@@ -11,6 +11,7 @@ import {
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
+import { createPlaceholderImage, IS_DEMO_MODE } from './demoMode';
 import { auth, db, handleFirestoreError, isFirebaseAdminUser, OperationType } from './firebase';
 import { PUBLIC_SETTING_SECTIONS } from '../data/defaults';
 import type { AllAdminSettings, AuditLogRecord } from '../types/admin';
@@ -57,13 +58,17 @@ export async function saveSettingToFirestore<K extends keyof AllAdminSettings>(
   }
   const path = `adminSettings/${sectionId}`;
   try {
-    await setDoc(doc(db, 'adminSettings', sectionId), {
-      sectionId,
-      isPublic: PUBLIC_SETTING_SECTIONS.has(sectionId),
-      data: value,
-      updatedBy: updatedBy.slice(0, 128),
-      updatedAt: new Date().toISOString(),
-    });
+    await setDoc(
+      doc(db, 'adminSettings', sectionId),
+      {
+        sectionId,
+        isPublic: PUBLIC_SETTING_SECTIONS.has(sectionId),
+        data: value,
+        updatedBy: updatedBy.slice(0, 128),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true },
+    );
     return { syncedToFirestore: true };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -71,6 +76,7 @@ export async function saveSettingToFirestore<K extends keyof AllAdminSettings>(
 }
 
 export async function loadSettingsFromFirestore(): Promise<Partial<AllAdminSettings>> {
+  if (IS_DEMO_MODE || !db) return {};
   const path = 'adminSettings';
   try {
     const q = query(collection(db, path), limit(40));
@@ -97,13 +103,17 @@ export async function syncAdminBcryptHashToFirestore(
   if (!user || !isFirebaseAdminUser()) return false;
   const path = `admins/${user.uid}`;
   try {
-    await setDoc(doc(db, 'admins', user.uid), {
-      username: username.slice(0, 64),
-      email: (user.email || '').slice(0, 180),
-      passwordHash: passwordHash.slice(0, 128),
-      role: 'superadmin',
-      createdAt: new Date().toISOString(),
-    });
+    await setDoc(
+      doc(db, 'admins', user.uid),
+      {
+        username: username.slice(0, 64),
+        email: (user.email || '').slice(0, 180),
+        passwordHash: passwordHash.slice(0, 128),
+        role: 'superadmin',
+        createdAt: new Date().toISOString(),
+      },
+      { merge: true },
+    );
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -124,20 +134,25 @@ export async function saveGenericRecordToFirestore(
   if (!isFirebaseAdminUser()) return false;
   const path = `${collectionName}/${id}`;
   try {
-    await setDoc(doc(db, collectionName, id), {
-      ...(record.title !== undefined ? { title: record.title.slice(0, 200) } : {}),
-      ...(record.category !== undefined ? { category: record.category.slice(0, 80) } : {}),
-      ...(record.status !== undefined ? { status: record.status.slice(0, 64) } : {}),
-      ...(record.payload !== undefined ? { payload: record.payload } : {}),
-      createdAt: record.createdAt,
-      updatedAt: new Date().toISOString(),
-    });
+    await setDoc(
+      doc(db, collectionName, id),
+      {
+        ...(record.title !== undefined ? { title: record.title.slice(0, 200) } : {}),
+        ...(record.category !== undefined ? { category: record.category.slice(0, 80) } : {}),
+        ...(record.status !== undefined ? { status: record.status.slice(0, 64) } : {}),
+        ...(record.payload !== undefined ? { payload: record.payload } : {}),
+        createdAt: record.createdAt,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true },
+    );
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
+/** Deletes a single explicitly selected Admin document — never collections or bulk clears. */
 export async function deleteDocFromFirestore(collectionName: string, id: string): Promise<boolean> {
   if (!isFirebaseAdminUser()) return false;
   const path = `${collectionName}/${id}`;
@@ -153,15 +168,19 @@ export async function writeAuditLogToFirestore(entry: AuditLogRecord): Promise<b
   if (!isFirebaseAdminUser()) return false;
   const path = `auditLogs/${entry.id}`;
   try {
-    await setDoc(doc(db, 'auditLogs', entry.id), {
-      actor: entry.actor.slice(0, 128),
-      action: entry.action.slice(0, 128),
-      target: entry.target.slice(0, 160),
-      oldValue: (entry.oldValue || '').slice(0, 600),
-      newValue: (entry.newValue || '').slice(0, 600),
-      ip: (entry.ip || 'web').slice(0, 64),
-      createdAt: entry.createdAt,
-    });
+    await setDoc(
+      doc(db, 'auditLogs', entry.id),
+      {
+        actor: entry.actor.slice(0, 128),
+        action: entry.action.slice(0, 128),
+        target: entry.target.slice(0, 160),
+        oldValue: (entry.oldValue || '').slice(0, 600),
+        newValue: (entry.newValue || '').slice(0, 600),
+        ip: (entry.ip || 'web').slice(0, 64),
+        createdAt: entry.createdAt,
+      },
+      { merge: true },
+    );
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -180,15 +199,19 @@ export async function saveApiConfigToFirestore(entry: {
   if (!isFirebaseAdminUser()) return false;
   const path = `apiConfigurations/${entry.provider}`;
   try {
-    await setDoc(doc(db, 'apiConfigurations', entry.provider), {
-      provider: entry.provider,
-      configured: Boolean(entry.configured),
-      status: entry.status,
-      encryptedPayload: (entry.encryptedEnvelope || '').slice(0, 4000),
-      maskedPreview: (entry.maskedPreview || '').slice(0, 200),
-      lastMessage: (entry.lastMessage || '').slice(0, 400),
-      updatedAt: entry.updatedAt,
-    });
+    await setDoc(
+      doc(db, 'apiConfigurations', entry.provider),
+      {
+        provider: entry.provider,
+        configured: Boolean(entry.configured),
+        status: entry.status,
+        encryptedPayload: (entry.encryptedEnvelope || '').slice(0, 4000),
+        maskedPreview: (entry.maskedPreview || '').slice(0, 200),
+        lastMessage: (entry.lastMessage || '').slice(0, 400),
+        updatedAt: entry.updatedAt,
+      },
+      { merge: true },
+    );
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -228,6 +251,9 @@ export async function fetchPaginatedCollection(
   collectionName: string,
   cursor?: QueryDocumentSnapshot<DocumentData> | null,
 ): Promise<{ docs: Array<Record<string, unknown> & { id: string }>; lastDoc: QueryDocumentSnapshot<DocumentData> | null; hasMore: boolean }> {
+  if (IS_DEMO_MODE || !db) {
+    return { docs: [], lastDoc: null, hasMore: false };
+  }
   const constraints = cursor
     ? [orderBy('createdAt', 'desc'), startAfter(cursor), limit(PAGE_SIZE)]
     : [orderBy('createdAt', 'desc'), limit(PAGE_SIZE)];
@@ -246,6 +272,14 @@ export async function uploadImageToCloudinary(
   file: File,
   adminToken: string | null,
 ): Promise<string> {
+  if (IS_DEMO_MODE || adminToken === 'demo-admin-session') {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : createPlaceholderImage(file.name));
+      reader.onerror = () => resolve(createPlaceholderImage(file.name));
+      reader.readAsDataURL(file);
+    });
+  }
   if (!adminToken) {
     throw new Error('Admin session required to sign Cloudinary uploads.');
   }

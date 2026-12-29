@@ -809,7 +809,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SKP Admin Panel server listening on http://localhost:${PORT}`);
+    console.log(`SKP – Connect • Share • Grow server listening on http://localhost:${PORT}`);
   });
 }
 

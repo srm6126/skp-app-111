@@ -405,7 +405,7 @@ export const SystemBackupSection: React.FC = () => {
   const [health, setHealth] = useState<{ id: string; name: string; status: string; detail: string }[]>([]);
 
   useEffect(() => {
-    if (!adminToken) return;
+    if (!adminToken || adminToken === 'demo-admin-session') return;
     apiRequest<{ services: typeof health }>('/api/admin/health', { token: adminToken })
       .then((res) => setHealth(res.services))
       .catch(() => {});
@@ -681,6 +681,23 @@ export const ApiConfigSection: React.FC = () => {
 
   const loadVault = async () => {
     if (!adminToken) return;
+    if (adminToken === 'demo-admin-session') {
+      const demoMap: Record<string, ApiProviderStatus> = {};
+      (['cloudinary', 'agora', 'smtp', 'fcm', 'googleOAuth', 'endpoints'] as const).forEach((p) => {
+        demoMap[p] = {
+          provider: p,
+          configured: false,
+          status: 'Not Configured',
+          maskedPreview: '',
+          lastTestedAt: '',
+          lastMessage: 'Not Configured — set environment variables to connect.',
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      setStatuses(demoMap);
+      setHasPersistentKey(false);
+      return;
+    }
     try {
       const [res, fsDocs] = await Promise.all([
         apiRequest<{ providers: ApiProviderStatus[]; hasPersistentEncryptionKey: boolean }>('/api/admin/api-config', { token: adminToken }),
@@ -712,6 +729,10 @@ export const ApiConfigSection: React.FC = () => {
   }, [adminToken]);
 
   const saveProvider = async (providerId: ApiProviderStatus['provider']) => {
+    if (adminToken === 'demo-admin-session') {
+      toast(`${providerId}: Not Configured. Set server environment variables to save encrypted keys.`, 'info');
+      return;
+    }
     setBusy(`save-${providerId}`);
     try {
       const res = await apiRequest<{ entry: ApiProviderStatus }>(`/api/admin/api-config/${providerId}`, {
@@ -736,6 +757,10 @@ export const ApiConfigSection: React.FC = () => {
   };
 
   const testProvider = async (providerId: ApiProviderStatus['provider']) => {
+    if (adminToken === 'demo-admin-session') {
+      toast(`${providerId}: Not Configured.`, 'info');
+      return;
+    }
     setBusy(`test-${providerId}`);
     try {
       const res = await apiRequest<{ entry: ApiProviderStatus }>(`/api/admin/api-config/test/${providerId}`, {
@@ -752,6 +777,10 @@ export const ApiConfigSection: React.FC = () => {
   };
 
   const testAll = async () => {
+    if (adminToken === 'demo-admin-session') {
+      toast('All providers are currently Not Configured.', 'info');
+      return;
+    }
     setBusy('test-all');
     try {
       const res = await apiRequest<{ providers: ApiProviderStatus[] }>('/api/admin/api-config/test-all', {

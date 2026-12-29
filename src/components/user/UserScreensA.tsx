@@ -224,6 +224,7 @@ export const HomeScreen: React.FC<{
   const [openCommentsPost, setOpenCommentsPost] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
   const [activeLiveHost, setActiveLiveHost] = useState<(typeof LIVE_HOSTS)[number] | null>(null);
+  const [feedLimit, setFeedLimit] = useState(15);
 
   const isFemale = user.gender === 'Female';
   const b = settings.branding;
@@ -427,7 +428,7 @@ export const HomeScreen: React.FC<{
 
         {/* Feed Posts — NO Share button per SKP rules; Message opens author's direct conversation */}
         <div className="space-y-2.5">
-          {visiblePosts.map((post) => (
+          {visiblePosts.slice(0, feedLimit).map((post) => (
             <article key={post.id} className="rounded-2xl bg-white p-3 shadow-xs dark:bg-slate-900">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -559,6 +560,15 @@ export const HomeScreen: React.FC<{
               )}
             </article>
           ))}
+          {visiblePosts.length > feedLimit && (
+            <button
+              type="button"
+              onClick={() => setFeedLimit((n) => n + 15)}
+              className="w-full rounded-2xl border border-pink-200 bg-white py-2.5 text-xs font-bold text-[#7C3AED] shadow-xs hover:bg-pink-50 dark:border-slate-800 dark:bg-slate-900 dark:text-pink-300 cursor-pointer"
+            >
+              Load More Posts ({visiblePosts.length - feedLimit} remaining)
+            </button>
+          )}
         </div>
       </div>
 
@@ -574,7 +584,7 @@ export const HomeScreen: React.FC<{
             </h3>
             <p className="mt-1 text-xs text-slate-500">{activeLiveHost.viewers} viewers watching</p>
             <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-              Live video provider (Agora) status: <strong>Not Configured</strong>. Configure Agora App ID & Certificate in Admin Panel Section 35 to stream live video.
+              Live video streaming is temporarily unavailable. You can still message the host directly.
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
@@ -789,7 +799,7 @@ export const CreatePostScreen: React.FC<{
           </label>
           <button
             type="button"
-            onClick={() => toast('Live streaming requires Agora keys in Admin Panel Section 35 (Not Configured).', 'info')}
+            onClick={() => toast('Live streaming is temporarily unavailable.', 'info')}
             className="flex items-center justify-center gap-2 rounded-xl border border-pink-200 bg-pink-50 py-2.5 text-xs font-semibold text-[#EC4899] cursor-pointer"
           >
             <Camera className="h-4 w-4" /> Go Live
@@ -1452,7 +1462,7 @@ export const ChatScreen: React.FC<{
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => toast('Audio call requires Agora credentials (Not Configured in Admin Section 35).', 'info')}
+              onClick={() => toast('Audio calling is temporarily unavailable.', 'info')}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
               aria-label="Audio call"
             >
@@ -1460,7 +1470,7 @@ export const ChatScreen: React.FC<{
             </button>
             <button
               type="button"
-              onClick={() => toast('Video call requires Agora credentials (Not Configured in Admin Section 35).', 'info')}
+              onClick={() => toast('Video calling is temporarily unavailable.', 'info')}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
               aria-label="Video call"
             >

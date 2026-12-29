@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
+import { IS_DEMO_MODE } from '../../lib/demoMode';
 import {
   loadUserProfileFromFirestore,
   loginUserWithEmail,
@@ -18,11 +19,12 @@ const SKP_ICON_SRC = '/pwa-192x192.png';
 
 interface UserAuthScreenProps {
   onLogin: (user: UserRecord) => void;
+  initialMode?: 'login' | 'signup';
 }
 
-export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
+export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin, initialMode = 'login' }) => {
   const { settings, users, setUsers, toast } = useAdmin();
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -74,6 +76,42 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
           return;
         }
 
+        // Silent local authentication fallback when cloud auth env vars are not set
+        if (IS_DEMO_MODE) {
+          const matched = users.find(
+            (u) =>
+              u.email.toLowerCase() === q ||
+              u.username.toLowerCase() === q ||
+              u.phone === identifier.trim(),
+          );
+          if (matched) {
+            upsertAndEnter(matched, `Welcome back, ${matched.displayName}!`);
+            return;
+          }
+          const now = new Date().toISOString();
+          const localUser: UserRecord = {
+            id: `user_${Date.now()}`,
+            displayName: q.includes('@') ? q.split('@')[0] : identifier.trim(),
+            username: (q.includes('@') ? q.split('@')[0] : q).replace(/[^a-z0-9_]/gi, '').toLowerCase() || 'skp_user',
+            email: q.includes('@') ? q : `${q.replace(/[^a-z0-9]/gi, '')}@skp.app`,
+            phone: /^\d+$/.test(identifier.trim()) ? identifier.trim() : '',
+            gender: 'Female',
+            status: 'Active',
+            membership: 'Free',
+            coins: 150,
+            bonusCoins: 50,
+            warnings: 0,
+            isAgent: false,
+            isHost: false,
+            isDeleted: false,
+            role: 'user',
+            createdAt: now,
+            updatedAt: now,
+          };
+          upsertAndEnter(localUser, `Welcome, ${localUser.displayName}!`);
+          return;
+        }
+
         // First attempt real Firebase Email/Password sign-in if email format
         if (q.includes('@')) {
           try {
@@ -106,7 +144,7 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
             upsertAndEnter(fallback);
             return;
           } catch {
-            // Fall through to check local demo account
+            // Fall through to check local account
           }
         }
 
@@ -117,7 +155,7 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
             u.phone === identifier.trim(),
         );
         if (!matched) {
-          setError('Account not found or wrong password. Try registering or use an instant preview account.');
+          setError('Account not found or wrong password. Please check your credentials or create an account.');
           return;
         }
         upsertAndEnter(matched);
@@ -143,6 +181,32 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
       }
       const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
       const now = new Date().toISOString();
+
+      // Silent local registration fallback when cloud auth env vars are not set
+      if (IS_DEMO_MODE) {
+        const created: UserRecord = {
+          id: `user_${Date.now()}`,
+          displayName: displayName.trim(),
+          username: cleanUser || `skp_${Date.now().toString().slice(-4)}`,
+          email: identifier.trim(),
+          phone: phone.trim() || '',
+          gender,
+          status: 'Active',
+          membership: 'Free',
+          coins: Math.min(150, settings.install.enableInstallBanner ? settings.install.bonusCoins : 50),
+          bonusCoins: Math.min(150, settings.referral.referralBonusCoins || 50),
+          warnings: 0,
+          isAgent: false,
+          isHost: false,
+          isDeleted: false,
+          role: 'user',
+          createdAt: now,
+          updatedAt: now,
+          ipAddress: 'web',
+        };
+        upsertAndEnter(created, `Account created! Welcome, ${created.displayName}.`);
+        return;
+      }
 
       // Create real Firebase Auth account + persist profile in Firestore
       const cred = await registerUserWithEmail(identifier.trim(), password, displayName.trim());
@@ -178,7 +242,7 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
       if (msg.includes('email-already-in-use')) {
         setError('This email is already registered. Please sign in instead.');
       } else if (msg.includes('operation-not-allowed')) {
-        setError('Email/Password sign-in is not yet enabled in Firebase Console. Use Google Sign-In or an instant preview account.');
+        setError('Email/Password sign-in is not yet enabled in Firebase Console. Please use Google Sign-In or contact support.');
       } else {
         setError(msg);
       }
@@ -189,6 +253,10 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
 
   const handleGoogleSignIn = async () => {
     setError('');
+    if (IS_DEMO_MODE) {
+      toast('Google Sign-In is temporarily unavailable. Please use email sign-in or create an account.', 'info');
+      return;
+    }
     setBusy(true);
     try {
       const cred = await signInWithGoogle();
@@ -243,9 +311,6 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
       setBusy(false);
     }
   };
-
-  const demoFemale = users.find((u) => u.gender === 'Female' && u.status === 'Active' && !u.isDeleted);
-  const demoMale = users.find((u) => u.gender === 'Male' && u.status === 'Active' && !u.isDeleted);
 
   return (
     <div className="min-h-screen bg-[#FDF2F8] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -476,6 +541,10 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
                                 setError('Enter your registered email address first, then tap Forgot Password.');
                                 return;
                               }
+                              if (IS_DEMO_MODE) {
+                                toast('This feature is temporarily unavailable.', 'info');
+                                return;
+                              }
                               setForgotBusy(true);
                               try {
                                 await resetUserPassword(email);
@@ -565,34 +634,7 @@ export const UserAuthScreen: React.FC<UserAuthScreenProps> = ({ onLogin }) => {
                 )}
 
                 <div className="mt-4 flex justify-center">
-                  <PWAInstallButton alwaysShowGuide label="Android / iPhone-এ SKP ইনস্টল করুন" />
-                </div>
-
-                {/* Quick Instant Demo Access for Testing Female & Male UIs */}
-                <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
-                  <p className="mb-2.5 text-center text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Instant Preview Accounts
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {demoFemale && (
-                      <button
-                        type="button"
-                        onClick={() => upsertAndEnter(demoFemale)}
-                        className="rounded-xl border border-pink-200 bg-pink-50 px-3 py-2 text-xs font-semibold text-pink-700 hover:bg-pink-100 dark:border-pink-900/70 dark:bg-pink-950/40 dark:text-pink-300 cursor-pointer"
-                      >
-                        Enter as Female
-                      </button>
-                    )}
-                    {demoMale && (
-                      <button
-                        type="button"
-                        onClick={() => upsertAndEnter(demoMale)}
-                        className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-100 dark:border-violet-900/70 dark:bg-violet-950/40 dark:text-violet-300 cursor-pointer"
-                      >
-                        Enter as Male
-                      </button>
-                    )}
-                  </div>
+                  <PWAInstallButton alwaysShowGuide label="Install SKP App" />
                 </div>
               </>
             )}

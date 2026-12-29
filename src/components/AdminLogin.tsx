@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { apiRequest } from '../lib/adminStore';
+import { IS_DEMO_MODE } from '../lib/demoMode';
 import { signInWithGoogle } from '../lib/firebase';
 import { btnPrimary, btnSecondary, Field, inputCls } from './AdminUI';
 
@@ -31,7 +32,17 @@ export const AdminLogin: React.FC<{ onAuthenticated: () => void; onBackToApp: ()
         setStatus(res);
         if (res.usernameHint) setUsername(res.usernameHint);
       })
-      .catch(() => setError('Unable to reach authentication server.'));
+      .catch(() => {
+        setStatus({
+          needsSetup: false,
+          configuredViaEnv: false,
+          usernameHint: '01614526928',
+          hasPersistentEncryptionKey: false,
+        });
+        if (!IS_DEMO_MODE) {
+          setError('Authentication service is temporarily unavailable.');
+        }
+      });
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,6 +98,10 @@ export const AdminLogin: React.FC<{ onAuthenticated: () => void; onBackToApp: ()
   };
 
   const handleGoogleSync = async () => {
+    if (IS_DEMO_MODE) {
+      toast('This feature is temporarily unavailable.', 'info');
+      return;
+    }
     try {
       await signInWithGoogle();
       toast('Google Admin connected for Firestore sync.');
@@ -108,8 +123,8 @@ export const AdminLogin: React.FC<{ onAuthenticated: () => void; onBackToApp: ()
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {status?.needsSetup
-                ? 'First-run admin setup · bcrypt-secured'
-                : 'Protected route · /admin6126'}
+                ? 'First-run setup · bcrypt-secured'
+                : 'Protected route · /admin612600'}
             </p>
           </div>
         </div>

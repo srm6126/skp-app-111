@@ -9,41 +9,75 @@ import { AdminLogin } from './components/AdminLogin';
 import { AdminShell } from './components/AdminShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { UserShell } from './components/user/UserShell';
 import type { SkpScreen } from './components/user/UserScreensA';
 import { AdminProvider, useAdmin } from './context/AdminContext';
+import { DEMO_KEYS, IS_DEMO_MODE, loadDemoState, saveDemoState } from './lib/demoMode';
 import { loadUserProfileFromFirestore, signOutFirebase } from './lib/firebase';
 import { ADMIN_SECTIONS, type SectionId, type UserRecord } from './types/admin';
 
 const PATH_TO_SCREEN: Record<string, SkpScreen> = {
   '/': 'home',
   '/home': 'home',
+  '/login': 'home',
+  '/signup': 'home',
   '/create-post': 'create-post',
   '/upload-reel': 'upload-reel',
   '/shopping': 'shopping',
   '/gaming': 'gaming',
   '/reels': 'reels',
   '/messages': 'messages',
+  '/chat': 'messages',
   '/notifications': 'notifications',
   '/profile': 'profile',
+  '/wallet': 'profile',
+  '/kyc': 'profile',
+  '/settings': 'profile',
 };
 
 const SCREEN_TO_PATH: Record<SkpScreen, string> = {
-  home: '/home',
+  home: '/',
   'create-post': '/create-post',
   'upload-reel': '/upload-reel',
   shopping: '/shopping',
   gaming: '/gaming',
   reels: '/reels',
-  messages: '/messages',
+  messages: '/chat',
   notifications: '/notifications',
   profile: '/profile',
 };
 
+const ADMIN_SLUG_TO_SECTION: Record<string, SectionId> = {
+  dashboard: 'dashboard',
+  users: 'users',
+  kyc: 'kyc',
+  deposits: 'deposits',
+  withdrawals: 'withdrawals',
+  gaming: 'gaming',
+  shopping: 'shopping',
+  settings: 'branding',
+  'api-config': 'apiConfig',
+  'audit-logs': 'auditLogs',
+};
+
+function resolveAdminSection(slug: string): SectionId | null {
+  if (ADMIN_SLUG_TO_SECTION[slug]) return ADMIN_SLUG_TO_SECTION[slug];
+  return ADMIN_SECTIONS.some((s) => s.id === slug) ? (slug as SectionId) : null;
+}
+
 function AppRoutes() {
   const { adminToken, setActiveSection, users, setUsers, firebaseUser, toast } = useAdmin();
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
+    IS_DEMO_MODE ? loadDemoState<string | null>(DEMO_KEYS.currentUserId, null) : null,
+  );
+
+  // Persist signed-in user session locally when cloud auth is not configured
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.currentUserId, currentUserId);
+  }, [currentUserId]);
 
   // Automatically restore real signed-in Firebase user session across refreshes & devices
   useEffect(() => {
@@ -62,8 +96,12 @@ function AppRoutes() {
     ? users.find((u) => u.id === currentUserId) || null
     : null;
 
-  const navigate = (to: string) => {
-    window.history.pushState({}, '', to);
+  const navigate = (to: string, replace = false) => {
+    if (replace) {
+      window.history.replaceState({}, '', to);
+    } else {
+      window.history.pushState({}, '', to);
+    }
     setPathname(to);
   };
 
@@ -73,38 +111,41 @@ function AppRoutes() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Support both /admin6126 and /admin612600 section deep links
+  // Redirect bare /admin612600 (with or without trailing slash) to /admin612600/login or /admin612600/dashboard
   useEffect(() => {
-    const match = pathname.match(/^\/admin6126(?:00)?\/([^/]+)$/);
+    if (pathname === '/admin612600' || pathname === '/admin612600/') {
+      if (adminToken) {
+        navigate('/admin612600/dashboard', true);
+      } else if (!currentUser) {
+        navigate('/admin612600/login', true);
+      }
+    }
+  }, [pathname, adminToken, currentUser]);
+
+  // Sync /admin612600/<slug> deep links to active Admin section
+  useEffect(() => {
+    const match = pathname.match(/^\/admin612600\/([^/]+)$/);
     if (match && match[1] !== 'login') {
-      const candidate = match[1] as SectionId;
-      if (ADMIN_SECTIONS.some((s) => s.id === candidate)) {
-        setActiveSection(candidate);
+      const resolved = resolveAdminSection(match[1]);
+      if (resolved) {
+        setActiveSection(resolved);
       }
     }
   }, [pathname, setActiveSection]);
 
-  const isShortAdminLogin = pathname === '/admin6126/login';
-  const isLongAdminLogin = pathname === '/admin612600/login';
-  const isAdminLoginRoute = isShortAdminLogin || isLongAdminLogin;
-  const isAdminRoute =
-    pathname === '/admin6126' ||
-    pathname.startsWith('/admin6126/') ||
-    pathname === '/admin612600' ||
-    pathname.startsWith('/admin612600/');
-
-  const preferredAdminHome = pathname.startsWith('/admin612600') ? '/admin612600' : '/admin6126';
+  const isAdminLoginRoute = pathname === '/admin612600/login';
+  const isAdminRoute = pathname === '/admin612600' || pathname.startsWith('/admin612600/');
 
   if (isAdminLoginRoute) {
     return (
       <AdminLogin
-        onAuthenticated={() => navigate(preferredAdminHome)}
+        onAuthenticated={() => navigate('/admin612600/dashboard', true)}
         onBackToApp={() => navigate('/')}
       />
     );
   }
 
-  // Strictly protect ALL /admin6126/* and /admin612600/* routes
+  // Strictly protect ALL /admin612600/* routes (regular users get 403)
   if (isAdminRoute) {
     if (!adminToken && currentUser) {
       return (
@@ -115,14 +156,14 @@ function AppRoutes() {
               403 — Access Forbidden
             </h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              সাধারণ ইউজার অ্যাকাউন্ট দিয়ে Admin Panel-এ প্রবেশ করা যাবে না।
+              Regular user accounts cannot access /admin612600.
             </p>
             <button
               type="button"
               onClick={() => navigate('/')}
               className="mt-6 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 cursor-pointer"
             >
-              SKP হোমে ফিরে যান
+              Return to SKP Home
             </button>
           </div>
         </div>
@@ -132,7 +173,7 @@ function AppRoutes() {
     if (!adminToken) {
       return (
         <AdminLogin
-          onAuthenticated={() => navigate(preferredAdminHome)}
+          onAuthenticated={() => navigate('/admin612600/dashboard', true)}
           onBackToApp={() => navigate('/')}
         />
       );
@@ -142,22 +183,24 @@ function AppRoutes() {
   }
 
   const activeScreen: SkpScreen = PATH_TO_SCREEN[pathname] || 'home';
+  const initialAuthMode: 'login' | 'signup' = pathname === '/signup' ? 'signup' : 'login';
 
   return (
     <UserShell
       currentUser={currentUser}
       screen={activeScreen}
+      initialAuthMode={initialAuthMode}
       onChangeScreen={(next) => navigate(SCREEN_TO_PATH[next])}
       onLogin={(user) => {
         setCurrentUserId(user.id);
-        if (pathname === '/' || !PATH_TO_SCREEN[pathname]) {
-          navigate('/home');
+        if (pathname === '/login' || pathname === '/signup' || !PATH_TO_SCREEN[pathname]) {
+          navigate('/');
         }
       }}
       onLogout={(reason) => {
         setCurrentUserId(null);
         void signOutFirebase().catch(() => {});
-        navigate('/');
+        navigate('/login');
         if (reason) toast(reason, 'info');
       }}
     />
@@ -169,6 +212,7 @@ export default function App() {
     <ErrorBoundary>
       <AdminProvider>
         <AppRoutes />
+        <PWAInstallBanner />
         <OfflineIndicator />
       </AdminProvider>
     </ErrorBoundary>

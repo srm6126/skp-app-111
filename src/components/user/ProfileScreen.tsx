@@ -808,14 +808,14 @@ export const ProfileScreen: React.FC<{
           <div className="mt-4 grid w-full grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => toast('Payment gateway is Not Configured in Admin Section 35. No real payment charged.', 'info')}
+              onClick={() => toast('Coin purchases are temporarily unavailable.', 'info')}
               className="rounded-full bg-[#7C3AED] py-2.5 text-xs font-bold text-white shadow-sm cursor-pointer"
             >
               Buy Coins
             </button>
             <button
               type="button"
-              onClick={() => toast('Deposit verification requires configured payment details in Admin Section 17.', 'info')}
+              onClick={() => toast('Deposits are temporarily unavailable.', 'info')}
               className="rounded-full border-2 border-[#EC4899] bg-white py-2.5 text-xs font-bold text-[#EC4899] dark:bg-slate-900 cursor-pointer"
             >
               Deposit
@@ -824,9 +824,9 @@ export const ProfileScreen: React.FC<{
 
           <div className="mt-4 grid w-full grid-cols-3 gap-2">
             {[
-              { label: 'Buy Coins', icon: Coins, action: () => toast('Payment gateway Not Configured in Admin Section 35.', 'info') },
+              { label: 'Buy Coins', icon: Coins, action: () => toast('Coin purchases are temporarily unavailable.', 'info') },
               { label: 'Spending History', icon: Wallet, action: () => setActiveTool('analytics') },
-              { label: 'Call History', icon: Phone, action: () => toast('Calls require Agora keys in Admin Section 35.', 'info') },
+              { label: 'Call History', icon: Phone, action: () => toast('Call history is temporarily unavailable.', 'info') },
             ].map((item) => (
               <button
                 key={item.label}

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
+import { loadSeedPostsFromLocal, loadSeedReelsFromLocal } from '../../lib/seedData';
 import type { ReelRecord, UserRecord } from '../../types/admin';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { UserAuthScreen } from './UserAuthScreen';
@@ -64,6 +65,7 @@ interface UserShellProps {
   onLogout: (reason?: string) => void;
   screen?: SkpScreen;
   onChangeScreen?: (s: SkpScreen) => void;
+  initialAuthMode?: 'login' | 'signup';
 }
 
 export const UserShell: React.FC<UserShellProps> = ({
@@ -72,11 +74,24 @@ export const UserShell: React.FC<UserShellProps> = ({
   onLogout,
   screen: controlledScreen,
   onChangeScreen,
+  initialAuthMode = 'login',
 }) => {
-  const { settings, setUsers, popups, toast, darkMode, toggleDarkMode } = useAdmin();
+  const { settings, setUsers, popups, toast, darkMode, toggleDarkMode, seedVersionTick } = useAdmin();
   const [localScreen, setLocalScreen] = useState<SkpScreen>('home');
-  const [posts, setPosts] = useState<FeedPost[]>(INITIAL_POSTS);
-  const [reels, setReels] = useState<ReelRecord[]>(INITIAL_REELS);
+  const [posts, setPosts] = useState<FeedPost[]>(() => {
+    const seeded = loadSeedPostsFromLocal();
+    return seeded.length > 0 ? seeded : INITIAL_POSTS;
+  });
+  const [reels, setReels] = useState<ReelRecord[]>(() => {
+    const seeded = loadSeedReelsFromLocal();
+    return seeded.length > 0 ? seeded : INITIAL_REELS;
+  });
+  useEffect(() => {
+    const seededPosts = loadSeedPostsFromLocal();
+    const seededReels = loadSeedReelsFromLocal();
+    setPosts(seededPosts.length > 0 ? seededPosts : INITIAL_POSTS);
+    setReels(seededReels.length > 0 ? seededReels : INITIAL_REELS);
+  }, [seedVersionTick]);
   const [conversations, setConversations] = useState<ChatConversation[]>(INITIAL_CONVERSATIONS);
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(INITIAL_THREADS);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -213,7 +228,7 @@ export const UserShell: React.FC<UserShellProps> = ({
   }
 
   if (!currentUser) {
-    return <UserAuthScreen onLogin={onLogin} />;
+    return <UserAuthScreen onLogin={onLogin} initialMode={initialAuthMode} />;
   }
 
   if (currentUser.status === 'Banned') {

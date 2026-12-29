@@ -124,6 +124,13 @@ export interface UserRecord {
   coverUrl?: string;
   bio?: string;
   address?: string;
+  country?: string;
+  language?: string;
+  trustScore?: number;
+  kycStatus?: 'Approved' | 'Pending' | 'None';
+  dollarEarnings?: number;
+  verified?: boolean;
+  isSeeded?: boolean;
   bankInfo?: {
     bankName: string;
     branch: string;

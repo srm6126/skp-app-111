@@ -69,7 +69,7 @@ export const DashboardSection: React.FC = () => {
   const [quickBody, setQuickBody] = useState('');
 
   useEffect(() => {
-    if (!adminToken) return;
+    if (!adminToken || adminToken === 'demo-admin-session') return;
     apiRequest<{ services: HealthRow[] }>('/api/admin/health', { token: adminToken })
       .then((res) => setHealth(res.services))
       .catch(() => {
@@ -317,7 +317,17 @@ export const DashboardSection: React.FC = () => {
 };
 
 export const BrandingSection: React.FC = () => {
-  const { settings, updateSetting, saveSectionNow, adminToken, toast } = useAdmin();
+  const {
+    settings,
+    updateSetting,
+    saveSectionNow,
+    adminToken,
+    toast,
+    seedCounts,
+    seedCommunityData,
+    clearSeededData,
+    reseedCommunityData,
+  } = useAdmin();
   const b = settings.branding;
 
   return (
@@ -390,6 +400,44 @@ export const BrandingSection: React.FC = () => {
           </div>
         </Panel>
       </div>
+
+      <Panel
+        title="Seed Demo Data Control"
+        subtitle="Populate or safely remove seeded community profiles without touching real user accounts."
+      >
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            Currently loaded:{' '}
+            <strong className="font-semibold text-slate-900 dark:text-white">
+              {seedCounts.female} demo female users, {seedCounts.male} demo male users, {seedCounts.posts} posts
+            </strong>
+            {' '}({seedCounts.reels} reels, {seedCounts.live} live streams)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void seedCommunityData(true)}
+              className={btnPrimary}
+            >
+              Seed Demo Data
+            </button>
+            <button
+              type="button"
+              onClick={() => void reseedCommunityData()}
+              className="rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300 cursor-pointer"
+            >
+              Re-seed Demo Data
+            </button>
+            <button
+              type="button"
+              onClick={clearSeededData}
+              className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300 cursor-pointer"
+            >
+              Clear Demo Data
+            </button>
+          </div>
+        </div>
+      </Panel>
     </div>
   );
 };

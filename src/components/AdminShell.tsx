@@ -142,7 +142,13 @@ export const AdminShell: React.FC<{ onOpenPortal: () => void }> = ({ onOpenPorta
   const handleSelect = (id: SectionId) => {
     setActiveSection(id);
     setMobileOpen(false);
-    window.history.replaceState({}, '', `/admin612600/${id}`);
+    const slugMap: Partial<Record<SectionId, string>> = {
+      branding: 'settings',
+      apiConfig: 'api-config',
+      auditLogs: 'audit-logs',
+    };
+    const slug = slugMap[id] || id;
+    window.history.replaceState({}, '', `/admin612600/${slug}`);
   };
 
   const sidebarContent = (

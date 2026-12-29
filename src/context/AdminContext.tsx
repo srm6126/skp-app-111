@@ -30,7 +30,19 @@ import {
   syncAdminBcryptHashToFirestore,
   writeAuditLogToFirestore,
 } from '../lib/adminStore';
+import { DEMO_KEYS, IS_DEMO_MODE, loadDemoState, saveDemoState } from '../lib/demoMode';
 import { auth, db, isFirebaseAdminUser, testFirestoreConnection } from '../lib/firebase';
+import { checkAndRunMigrations } from '../lib/migrations';
+import {
+  clearSeedMediaLocal,
+  generateSeedBundle,
+  isSeedDone,
+  loadSeedPostsFromLocal,
+  loadSeedReelsFromLocal,
+  saveSeedMediaToLocal,
+  setSeedDoneFlag,
+  syncSeedBundleToFirestore,
+} from '../lib/seedData';
 import type {
   AllAdminSettings,
   AuditLogRecord,
@@ -126,6 +138,12 @@ interface AdminContextValue {
   setErrorLogs: React.Dispatch<React.SetStateAction<ErrorLogRecord[]>>;
   loginHistory: LoginHistoryRecord[];
   setLoginHistory: React.Dispatch<React.SetStateAction<LoginHistoryRecord[]>>;
+  // Seed management (Admin Panel → Settings)
+  seedVersionTick: number;
+  seedCounts: { female: number; male: number; posts: number; reels: number; live: number };
+  seedCommunityData: (force?: boolean) => Promise<void>;
+  clearSeededData: () => void;
+  reseedCommunityData: () => Promise<void>;
   // Helpers
   logAudit: (action: string, target: string, oldValue?: string, newValue?: string) => void;
   toast: (message: string, kind?: 'success' | 'error' | 'info') => void;
@@ -141,28 +159,57 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [adminUser, setAdminUser] = useState<AdminSessionUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [firebaseReady, setFirebaseReady] = useState(false);
-  const [firestoreConnected, setFirestoreConnected] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
-  const [settings, setSettings] = useState<AllAdminSettings>(DEFAULT_SETTINGS);
+  const [firestoreConnected, setFirestoreConnected] = useState(!IS_DEMO_MODE);
+  const [darkMode, setDarkMode] = useState(() =>
+    IS_DEMO_MODE ? loadDemoState<boolean>(DEMO_KEYS.darkMode, false) : false,
+  );
+  const [settings, setSettings] = useState<AllAdminSettings>(() =>
+    IS_DEMO_MODE
+      ? { ...DEFAULT_SETTINGS, ...loadDemoState<Partial<AllAdminSettings>>(DEMO_KEYS.settings, {}) }
+      : DEFAULT_SETTINGS,
+  );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [seedVersionTick, setSeedVersionTick] = useState(0);
   const [lastActivityAt, setLastActivityAt] = useState<number>(Date.now());
   const pendingAdminHashRef = useRef<{ username: string; passwordHash: string } | null>(null);
 
-  // Operational records (pre-populated for immediate usability; admin actions log to Firestore when signed in)
-  const [users, setUsers] = useState<UserRecord[]>(INITIAL_DEMO_USERS);
-  const [deposits, setDeposits] = useState<DepositRecord[]>(INITIAL_DEMO_DEPOSITS);
-  const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>(INITIAL_DEMO_WITHDRAWALS);
-  const [kycRequests, setKycRequests] = useState<KycRecord[]>(INITIAL_DEMO_KYC);
-  const [products, setProducts] = useState<ProductRecord[]>(INITIAL_DEMO_PRODUCTS);
-  const [orders, setOrders] = useState<OrderRecord[]>(INITIAL_DEMO_ORDERS);
+  // Operational records (persisted in localStorage in Demo Mode; synced to Firestore when configured)
+  const [users, setUsers] = useState<UserRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<UserRecord[]>(DEMO_KEYS.users, INITIAL_DEMO_USERS) : INITIAL_DEMO_USERS,
+  );
+  const [deposits, setDeposits] = useState<DepositRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<DepositRecord[]>(DEMO_KEYS.deposits, INITIAL_DEMO_DEPOSITS) : INITIAL_DEMO_DEPOSITS,
+  );
+  const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>(() =>
+    IS_DEMO_MODE
+      ? loadDemoState<WithdrawalRecord[]>(DEMO_KEYS.withdrawals, INITIAL_DEMO_WITHDRAWALS)
+      : INITIAL_DEMO_WITHDRAWALS,
+  );
+  const [kycRequests, setKycRequests] = useState<KycRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<KycRecord[]>(DEMO_KEYS.kyc, INITIAL_DEMO_KYC) : INITIAL_DEMO_KYC,
+  );
+  const [products, setProducts] = useState<ProductRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<ProductRecord[]>(DEMO_KEYS.products, INITIAL_DEMO_PRODUCTS) : INITIAL_DEMO_PRODUCTS,
+  );
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<OrderRecord[]>(DEMO_KEYS.orders, INITIAL_DEMO_ORDERS) : INITIAL_DEMO_ORDERS,
+  );
   const [gifts, setGifts] = useState<GiftRecord[]>(INITIAL_DEMO_GIFTS);
   const [giftHistory] = useState<GiftHistoryRecord[]>(INITIAL_DEMO_GIFT_HISTORY);
   const [liveHistory, setLiveHistory] = useState<LiveHistoryRecord[]>(INITIAL_DEMO_LIVE_HISTORY);
-  const [tickets, setTickets] = useState<SupportTicketRecord[]>(INITIAL_DEMO_TICKETS);
-  const [reports, setReports] = useState<UserReportRecord[]>(INITIAL_DEMO_REPORTS);
+  const [tickets, setTickets] = useState<SupportTicketRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<SupportTicketRecord[]>(DEMO_KEYS.tickets, INITIAL_DEMO_TICKETS) : INITIAL_DEMO_TICKETS,
+  );
+  const [reports, setReports] = useState<UserReportRecord[]>(() =>
+    IS_DEMO_MODE ? loadDemoState<UserReportRecord[]>(DEMO_KEYS.reports, INITIAL_DEMO_REPORTS) : INITIAL_DEMO_REPORTS,
+  );
   const [faqs, setFaqs] = useState<FaqRecord[]>(INITIAL_DEMO_FAQS);
   const [templates, setTemplates] = useState<TemplateRecord[]>(DEFAULT_TEMPLATES);
-  const [notifications, setNotifications] = useState<NotificationRecord[]>(INITIAL_DEMO_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>(() =>
+    IS_DEMO_MODE
+      ? loadDemoState<NotificationRecord[]>(DEMO_KEYS.notifications, INITIAL_DEMO_NOTIFICATIONS)
+      : INITIAL_DEMO_NOTIFICATIONS,
+  );
   const [popups, setPopups] = useState<PopupRecord[]>(INITIAL_DEMO_POPUPS);
   const [boostHistory] = useState<BoostHistoryRecord[]>(INITIAL_DEMO_BOOST_HISTORY);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([
@@ -212,8 +259,149 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [toast],
   );
 
-  // Boot Firebase Auth & test Firestore connection once
+  // Persist demo state to localStorage when Demo Mode is active
   useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.darkMode, darkMode);
+  }, [darkMode]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.settings, settings);
+  }, [settings]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.users, users);
+  }, [users]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.deposits, deposits);
+  }, [deposits]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.withdrawals, withdrawals);
+  }, [withdrawals]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.kyc, kycRequests);
+  }, [kycRequests]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.products, products);
+  }, [products]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.orders, orders);
+  }, [orders]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.tickets, tickets);
+  }, [tickets]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.reports, reports);
+  }, [reports]);
+  useEffect(() => {
+    if (!IS_DEMO_MODE) return;
+    saveDemoState(DEMO_KEYS.notifications, notifications);
+  }, [notifications]);
+
+  const seedCommunityData = useCallback(
+    async (force = false) => {
+      if (!force && isSeedDone() && users.filter((u) => u.isSeeded).length >= 90) {
+        toast('Community seed data is already loaded.', 'info');
+        return;
+      }
+      const bundle = generateSeedBundle();
+      setUsers((prev) => {
+        const realUsers = prev.filter((u) => !u.isSeeded);
+        const existingIds = new Set(realUsers.map((u) => u.id));
+        const mergedSeeded = bundle.allUsers.filter((u) => !existingIds.has(u.id));
+        return [...realUsers, ...mergedSeeded];
+      });
+      setLiveHistory((prev) => {
+        const nonSeeded = prev.filter((l) => !l.id.startsWith('seed-live-'));
+        return [...bundle.liveStreams, ...nonSeeded];
+      });
+      saveSeedMediaToLocal(bundle.posts, bundle.reels);
+      setSeedDoneFlag(true);
+      setSeedVersionTick((t) => t + 1);
+      await syncSeedBundleToFirestore(bundle).catch(() => {});
+      toast(
+        `Seeded ${bundle.femaleUsers.length} female users, ${bundle.maleUsers.length} male users, ${bundle.posts.length} posts, ${bundle.reels.length} reels, and ${bundle.liveStreams.length} live streams.`,
+        'success',
+      );
+    },
+    [users, toast],
+  );
+
+  const clearSeededData = useCallback(() => {
+    setUsers((prev) => prev.filter((u) => !u.isSeeded));
+    setLiveHistory((prev) => prev.filter((l) => !l.id.startsWith('seed-live-')));
+    clearSeedMediaLocal();
+    setSeedVersionTick((t) => t + 1);
+    toast('Cleared seeded community data. Real user accounts were preserved.', 'info');
+  }, [toast]);
+
+  const reseedCommunityData = useCallback(async () => {
+    clearSeedMediaLocal();
+    const bundle = generateSeedBundle();
+    setUsers((prev) => {
+      const realUsers = prev.filter((u) => !u.isSeeded);
+      return [...realUsers, ...bundle.allUsers];
+    });
+    setLiveHistory((prev) => {
+      const nonSeeded = prev.filter((l) => !l.id.startsWith('seed-live-'));
+      return [...bundle.liveStreams, ...nonSeeded];
+    });
+    saveSeedMediaToLocal(bundle.posts, bundle.reels);
+    setSeedDoneFlag(true);
+    setSeedVersionTick((t) => t + 1);
+    await syncSeedBundleToFirestore(bundle).catch(() => {});
+    toast(
+      `Re-seeded ${bundle.femaleUsers.length} female users, ${bundle.maleUsers.length} male users, ${bundle.posts.length} posts, ${bundle.reels.length} reels, and ${bundle.liveStreams.length} live streams.`,
+      'success',
+    );
+  }, [toast]);
+
+  // Automatic idempotent seed on first load when fewer than 5 seeded users exist
+  const autoSeedRanRef = useRef(false);
+  useEffect(() => {
+    if (autoSeedRanRef.current) return;
+    autoSeedRanRef.current = true;
+    const seededUsersCount = users.filter((u) => u.isSeeded).length;
+    if (!isSeedDone() || seededUsersCount < 5 || loadSeedPostsFromLocal().length < 5) {
+      const bundle = generateSeedBundle();
+      setUsers((prev) => {
+        const realUsers = prev.filter((u) => !u.isSeeded);
+        const existingIds = new Set(realUsers.map((u) => u.id));
+        return [...realUsers, ...bundle.allUsers.filter((u) => !existingIds.has(u.id))];
+      });
+      setLiveHistory((prev) => {
+        const nonSeeded = prev.filter((l) => !l.id.startsWith('seed-live-'));
+        return [...bundle.liveStreams, ...nonSeeded];
+      });
+      saveSeedMediaToLocal(bundle.posts, bundle.reels);
+      setSeedDoneFlag(true);
+      setSeedVersionTick((t) => t + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const seedCounts = {
+    female: users.filter((u) => u.isSeeded && u.gender === 'Female').length,
+    male: users.filter((u) => u.isSeeded && u.gender === 'Male').length,
+    posts: loadSeedPostsFromLocal().length,
+    reels: loadSeedReelsFromLocal().length,
+    live: liveHistory.filter((l) => l.id.startsWith('seed-live-')).length,
+  };
+
+  // Boot Firebase Auth & test Firestore connection once (skipped completely in Demo Mode)
+  useEffect(() => {
+    if (IS_DEMO_MODE || !auth || !db) {
+      setFirebaseReady(true);
+      setFirestoreConnected(false);
+      return;
+    }
     let unsubLive: (() => void) | null = null;
     const unsub = onAuthStateChanged(auth, (u) => {
       setFirebaseUser(u);
@@ -231,6 +419,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setSettings((prev) => ({ ...prev, ...loaded }));
           }
         });
+        // Safely check schemaVersion and apply any pending additive migrations (admin only)
+        void checkAndRunMigrations(u.email || 'admin').catch(() => {});
         // Flush any queued bcrypt hash created during first-run setup
         if (pendingAdminHashRef.current) {
           const pending = pendingAdminHashRef.current;
@@ -278,6 +468,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
     testFirestoreConnection().then((res) => setFirestoreConnected(res.ok));
+    void checkAndRunMigrations('startup').catch(() => {});
     loadSettingsFromFirestore().then((loaded) => {
       if (Object.keys(loaded).length > 0) {
         setSettings((prev) => ({ ...prev, ...loaded }));
@@ -333,7 +524,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logoutAdmin = useCallback(
     async (reason?: string) => {
-      if (adminToken) {
+      if (adminToken && adminToken !== 'demo-admin-session') {
         try {
           await apiRequest('/api/admin/auth/logout', { method: 'POST', token: adminToken });
         } catch {
@@ -435,7 +626,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await saveSettingToFirestore(key, settings[key], actor);
         logAudit('SAVE_SETTINGS', `adminSettings/${key}`, '', res.syncedToFirestore ? 'Firestore synced' : 'Local state updated');
-        if (key === 'security' && adminToken) {
+        if (key === 'security' && adminToken && adminToken !== 'demo-admin-session') {
           await apiRequest('/api/admin/auth/security-policy', {
             method: 'POST',
             token: adminToken,
@@ -524,6 +715,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setErrorLogs,
         loginHistory,
         setLoginHistory,
+        seedVersionTick,
+        seedCounts,
+        seedCommunityData,
+        clearSeededData,
+        reseedCommunityData,
         logAudit,
         toast,
         lastActivityAt,
