@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Configuration section document stored in adminSettings collection.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "data": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "isPublic", "data", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Admin-managed user record without raw PII fields.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 64 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "status": { "type": "string", "enum": ["Active", "Banned", "Suspended", "Pending"] },
+        "membership": { "type": "string", "enum": ["Free", "Silver", "Golden", "Premium"] },
+        "coins": { "type": "number" },
+        "bonusCoins": { "type": "number" },
+        "warnings": { "type": "number" },
+        "isAgent": { "type": "boolean" },
+        "isHost": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "role": { "type": "string", "enum": ["user", "agent", "host", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "username", "gender", "status", "membership", "coins", "warnings", "isDeleted", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII subcollection for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "deviceFingerprint": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "Pending or processed coin deposit request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "method": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "coins": { "type": "number" },
+        "txnId": { "type": "string", "maxLength": 128 },
+        "screenshotUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "method", "amount", "coins", "status", "createdAt", "updatedAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Pending or processed payout withdrawal request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "method": { "type": "string", "maxLength": 64 },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "fee": { "type": "number" },
+        "coins": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Paid", "Rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "method", "amount", "coins", "status", "createdAt", "updatedAt"]
+    },
+    "KycRequest": {
+      "title": "KycRequest",
+      "description": "Identity verification submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "documentType": { "type": "string", "enum": ["NID", "Passport", "License"] },
+        "documentNumber": { "type": "string", "maxLength": 64 },
+        "frontUrl": { "type": "string", "maxLength": 500 },
+        "backUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "documentType", "status", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Shopping catalog item (Cloudinary images only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 64 },
+        "price": { "type": "number" },
+        "comparePrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1200 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "price", "stock", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer shopping order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "quantity": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "productName", "quantity", "total", "status", "createdAt", "updatedAt"]
+    },
+    "Gift": {
+      "title": "Gift",
+      "description": "Virtual gift item.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "icon": { "type": "string", "maxLength": 24 },
+        "coinCost": { "type": "number" },
+        "femaleShare": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "coinCost", "femaleShare", "active", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and financial audit log entry.",
+      "type": "object",
+      "properties": {
+        "actor": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 128 },
+        "target": { "type": "string", "maxLength": 160 },
+        "oldValue": { "type": "string", "maxLength": 600 },
+        "newValue": { "type": "string", "maxLength": 600 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor", "action", "target", "createdAt"]
+    },
+    "ApiConfiguration": {
+      "title": "ApiConfiguration",
+      "description": "AES-256-GCM encrypted third-party API configuration envelope.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["cloudinary", "agora", "smtp", "fcm", "googleOAuth", "endpoints"] },
+        "configured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Connected", "Not Configured", "Error", "Format Valid"] },
+        "encryptedPayload": { "type": "string", "maxLength": 4000 },
+        "maskedPreview": { "type": "string", "maxLength": 200 },
+        "lastMessage": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["provider", "configured", "status", "updatedAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Admin role assignment and bcrypt-hashed credential record.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 180 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["superadmin", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "role", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket managed by admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Open", "Replied", "Resolved"] },
+        "lastMessage": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "subject", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Safety report against a user or content.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Pending", "Dismissed", "Actioned"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetUserId", "category", "status", "createdAt"]
+    },
+    "GenericRecord": {
+      "title": "GenericRecord",
+      "description": "Structured operational record for FAQs, templates, notifications, popups, history, and logs.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "maxLength": 64 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdAt"]
+    }
+  },
+  "firestore": {
+    "/adminSettings/{settingId}": { "schema": { "$ref": "#/entities/AdminSetting" }, "description": "All 35-section admin configuration settings." },
+    "/admins/{adminId}": { "schema": { "$ref": "#/entities/AdminAccount" }, "description": "Authorized admin accounts and bcrypt credential hashes." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Platform users (non-PII operational fields)." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivateInfo" }, "description": "Isolated PII fields for each user." },
+    "/deposits/{depositId}": { "schema": { "$ref": "#/entities/Deposit" }, "description": "Deposit approval ledger." },
+    "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "Withdrawal payout ledger." },
+    "/kycRequests/{kycId}": { "schema": { "$ref": "#/entities/KycRequest" }, "description": "KYC verification queue." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Shopping catalog items." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Shopping orders." },
+    "/gifts/{giftId}": { "schema": { "$ref": "#/entities/Gift" }, "description": "Virtual gift catalog." },
+    "/giftHistory/{entryId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Gift transfer logs." },
+    "/liveHistory/{sessionId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Live broadcast session logs." },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Support tickets queue." },
+    "/userReports/{reportId}": { "schema": { "$ref": "#/entities/UserReport" }, "description": "User abuse and moderation reports." },
+    "/faqs/{faqId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "FAQ entries." },
+    "/templates/{templateId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Email, SMS, and Push templates." },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Broadcast notification history." },
+    "/popups/{popupId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "In-app promotional popups." },
+    "/boostHistory/{boostId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Post boost transaction history." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable financial and admin audit trail." },
+    "/errorLogs/{logId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Application error logs." },
+    "/loginHistory/{entryId}": { "schema": { "$ref": "#/entities/GenericRecord" }, "description": "Admin and user login history." },
+    "/apiConfigurations/{providerId}": { "schema": { "$ref": "#/entities/ApiConfiguration" }, "description": "AES-256-GCM encrypted API configuration vault." }
+  }
+}

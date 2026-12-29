@@ -1,0 +1,6 @@
+{
+  "name": "SKP Admin Panel",
+  "description": "Operations console and configuration suite for SKP – Connect, Share, Grow with 35 control sections, Firestore persistence, encrypted API vault, moderation filters, and session governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

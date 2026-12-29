@@ -1,0 +1,380 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'srmgroup6126@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['sectionId', 'isPublic', 'data', 'updatedAt'])
+        && data.keys().hasOnly(['sectionId', 'isPublic', 'data', 'updatedBy', 'updatedAt'])
+        && data.sectionId is string && data.sectionId.size() > 0 && data.sectionId.size() <= 64
+        && data.isPublic is bool
+        && data.data is map
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'username', 'gender', 'status', 'membership', 'coins', 'warnings', 'isDeleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'username', 'gender', 'status', 'membership', 'coins', 'bonusCoins', 'warnings', 'isAgent', 'isHost', 'isDeleted', 'deletedAt', 'role', 'createdAt', 'updatedAt'])
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.username is string && data.username.size() <= 64
+        && data.gender in ['Male', 'Female', 'Other']
+        && data.status in ['Active', 'Banned', 'Suspended', 'Pending']
+        && data.membership in ['Free', 'Silver', 'Golden', 'Premium']
+        && data.coins is number
+        && data.warnings is number && data.warnings >= 0 && data.warnings <= 100
+        && data.isDeleted is bool
+        && (!('bonusCoins' in data) || data.bonusCoins is number)
+        && (!('isAgent' in data) || data.isAgent is bool)
+        && (!('isHost' in data) || data.isHost is bool)
+        && (!('deletedAt' in data) || (data.deletedAt is string && data.deletedAt.size() <= 64))
+        && (!('role' in data) || data.role in ['user', 'agent', 'host', 'admin'])
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actor', 'action', 'target', 'createdAt'])
+        && data.keys().hasOnly(['actor', 'action', 'target', 'oldValue', 'newValue', 'ip', 'createdAt'])
+        && data.actor is string && data.actor.size() <= 128
+        && data.action is string && data.action.size() <= 128
+        && data.target is string && data.target.size() <= 160
+        && (!('oldValue' in data) || (data.oldValue is string && data.oldValue.size() <= 600))
+        && (!('newValue' in data) || (data.newValue is string && data.newValue.size() <= 600))
+        && (!('ip' in data) || (data.ip is string && data.ip.size() <= 64))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidApiConfig(data) {
+      return data.keys().hasAll(['provider', 'configured', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['provider', 'configured', 'status', 'encryptedPayload', 'maskedPreview', 'lastMessage', 'updatedAt'])
+        && data.provider in ['cloudinary', 'agora', 'smtp', 'fcm', 'googleOAuth', 'endpoints']
+        && data.configured is bool
+        && data.status in ['Connected', 'Not Configured', 'Error', 'Format Valid']
+        && (!('encryptedPayload' in data) || (data.encryptedPayload is string && data.encryptedPayload.size() <= 4000))
+        && (!('maskedPreview' in data) || (data.maskedPreview is string && data.maskedPreview.size() <= 200))
+        && (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 400))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAdminAccount(data) {
+      return data.keys().hasAll(['username', 'role', 'createdAt'])
+        && data.keys().hasOnly(['username', 'email', 'passwordHash', 'role', 'createdAt'])
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 64
+        && (!('email' in data) || (data.email is string && data.email.size() <= 180))
+        && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128))
+        && data.role in ['superadmin', 'admin']
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidDeposit(data) {
+      return data.keys().hasAll(['userId', 'userName', 'method', 'amount', 'coins', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'method', 'amount', 'coins', 'txnId', 'screenshotUrl', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 120
+        && data.method is string && data.method.size() <= 64
+        && data.amount is number && data.amount >= 0
+        && data.coins is number && data.coins >= 0
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && (!('txnId' in data) || (data.txnId is string && data.txnId.size() <= 128))
+        && (!('screenshotUrl' in data) || (data.screenshotUrl is string && data.screenshotUrl.size() <= 500))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['userId', 'userName', 'method', 'amount', 'coins', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'method', 'accountNumber', 'amount', 'fee', 'coins', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 120
+        && data.method is string && data.method.size() <= 64
+        && data.amount is number && data.amount >= 0
+        && data.coins is number && data.coins >= 0
+        && data.status in ['Pending', 'Approved', 'Paid', 'Rejected']
+        && (!('accountNumber' in data) || (data.accountNumber is string && data.accountNumber.size() <= 64))
+        && (!('fee' in data) || data.fee is number)
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidKyc(data) {
+      return data.keys().hasAll(['userId', 'userName', 'documentType', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'documentType', 'documentNumber', 'frontUrl', 'backUrl', 'status', 'reason', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 120
+        && data.documentType in ['NID', 'Passport', 'License']
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && (!('documentNumber' in data) || (data.documentNumber is string && data.documentNumber.size() <= 64))
+        && (!('frontUrl' in data) || (data.frontUrl is string && data.frontUrl.size() <= 500))
+        && (!('backUrl' in data) || (data.backUrl is string && data.backUrl.size() <= 500))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'stock', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'price', 'comparePrice', 'stock', 'description', 'imageUrl', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() <= 160
+        && data.category is string && data.category.size() <= 64
+        && data.price is number && data.price >= 0
+        && data.stock is number && data.stock >= 0
+        && data.active is bool
+        && (!('comparePrice' in data) || data.comparePrice is number)
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1200))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidGenericRecord(data) {
+      return data.keys().hasAll(['createdAt'])
+        && data.keys().hasOnly(['title', 'category', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && (!('title' in data) || (data.title is string && data.title.size() <= 200))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('status' in data) || (data.status is string && data.status.size() <= 64))
+        && (!('payload' in data) || data.payload is map)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin Settings: public-flagged sections readable by app, all writes strictly Admin
+    match /adminSettings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || existing().isPublic == true);
+      allow list: if isAdmin() || existing().isPublic == true;
+      allow create: if isAdmin() && isValidId(settingId) && isValidSetting(incoming());
+      allow update: if isAdmin() && isValidId(settingId) && isValidSetting(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Admin credentials & roles — Admin only
+    match /admins/{adminId} {
+      allow get: if isAdmin() && isValidId(adminId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminAccount(incoming());
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminAccount(incoming());
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Encrypted API configuration vault — Admin only
+    match /apiConfigurations/{providerId} {
+      allow get: if isAdmin() && isValidId(providerId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(providerId) && isValidApiConfig(incoming());
+      allow update: if isAdmin() && isValidId(providerId) && isValidApiConfig(incoming());
+      allow delete: if isAdmin() && isValidId(providerId);
+    }
+
+    // Users (no raw PII in root doc)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId)
+          && incoming().role == 'user'
+          && incoming().status == 'Active'
+          && incoming().warnings == 0
+          && incoming().isDeleted == false
+          && incoming().membership == 'Free'
+          && incoming().coins >= 0 && incoming().coins <= 150
+          && (!('bonusCoins' in incoming()) || (incoming().bonusCoins >= 0 && incoming().bonusCoins <= 150))
+          && (!('isAgent' in incoming()) || incoming().isAgent == false)
+          && (!('isHost' in incoming()) || incoming().isHost == false))
+      );
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          && incoming().role == existing().role
+          && incoming().coins == existing().coins
+          && incoming().status == existing().status
+          && incoming().warnings == existing().warnings)
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isAdmin() || isOwner(userId));
+        allow list: if isValidId(userId) && (isAdmin() || isOwner(userId));
+        allow create, update: if isValidId(userId) && isValidId(docId) && (isAdmin() || isOwner(userId));
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // Deposits ledger
+    match /deposits/{depositId} {
+      allow get: if isValidId(depositId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(depositId) && isValidDeposit(incoming());
+      allow update: if isAdmin() && isValidId(depositId) && isValidDeposit(incoming());
+      allow delete: if isAdmin() && isValidId(depositId);
+    }
+
+    // Withdrawals ledger
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(withdrawalId) && isValidWithdrawal(incoming()) && (
+        isAdmin() || (isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'Pending')
+      );
+      allow update: if isAdmin() && isValidId(withdrawalId) && isValidWithdrawal(incoming());
+      allow delete: if isAdmin() && isValidId(withdrawalId);
+    }
+
+    // KYC verification queue
+    match /kycRequests/{kycId} {
+      allow get: if isValidId(kycId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(kycId) && isValidKyc(incoming()) && (
+        isAdmin() || (isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'Pending')
+      );
+      allow update: if isAdmin() && isValidId(kycId) && isValidKyc(incoming());
+      allow delete: if isAdmin() && isValidId(kycId);
+    }
+
+    // Shopping products (active readable, mutations Admin only)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || existing().active == true;
+      allow create, update: if isAdmin() && isValidId(productId) && isValidProduct(incoming());
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Immutable financial & admin audit logs — Admin only, append-only
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Operational collections managed by Admin
+    match /orders/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(docId) && (
+        isAdmin() || (isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'Pending')
+      );
+      allow update, delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /gifts/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || existing().active == true;
+      allow create, update, delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /supportTickets/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(docId) && (
+        isAdmin() || (isSignedIn() && incoming().userId == request.auth.uid)
+      );
+      allow update, delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /userReports/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && (isAdmin() || (isSignedIn() && incoming().status == 'Pending'));
+      allow update, delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /giftHistory/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /liveHistory/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /faqs/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || existing().status == 'active');
+      allow list: if isAdmin() || existing().status == 'active';
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /templates/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /notifications/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /popups/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || existing().status == 'active');
+      allow list: if isAdmin() || existing().status == 'active';
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /boostHistory/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /errorLogs/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+
+    match /loginHistory/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(docId) && isValidGenericRecord(incoming());
+    }
+  }
+}
